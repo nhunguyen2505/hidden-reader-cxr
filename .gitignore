@@ -1,0 +1,15 @@
+# VinDr-CXR is under a data use agreement: never commit data, images or labels
+data/
+*.csv
+*.dcm
+*.dicom
+*.png
+*.jpg
+*.npz
+*.pt
+ket_qua/
+yolo/
+runs/
+__pycache__/
+.venv/
+.DS_Store
