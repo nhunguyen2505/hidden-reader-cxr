@@ -117,8 +117,12 @@ def huan_luyen(ids, T, tr, va, te, z, seed, ck):
     kw = dict(batch_size=z.batch, num_workers=z.workers, persistent_workers=False)
     n_buoc = len(tr) // z.batch
     # memory_efficient: tinh lai thay vi giu het trung gian -> cung ket qua, it bo nho hon
-    net = models.densenet121(weights=None if z.gia else "IMAGENET1K_V1", memory_efficient=True)
-    net.classifier = nn.Linear(net.classifier.in_features, T.shape[1])
+    if getattr(z, "mang", "densenet121") == "resnet50":
+        net = models.resnet50(weights=None if z.gia else "IMAGENET1K_V2")
+        net.fc = nn.Linear(net.fc.in_features, T.shape[1])
+    else:
+        net = models.densenet121(weights=None if z.gia else "IMAGENET1K_V1", memory_efficient=True)
+        net.classifier = nn.Linear(net.classifier.in_features, T.shape[1])
     net.to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=1e-4, weight_decay=1e-4)
     sch = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-4, total_steps=max(1, z.epochs * n_buoc))
@@ -177,6 +181,7 @@ def main():
     p.add_argument("--epochs", type=int, default=8)
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--mang", choices=["densenet121", "resnet50"], default="densenet121")
     p.add_argument("--nhanh", action="store_true")
     p.add_argument("--gia", action="store_true", help="khong tai trong so ImageNet, chi de thu ma")
     z = p.parse_args()
@@ -184,6 +189,7 @@ def main():
     thieu = [i for i in ids if not (z.png / f"{i}.png").exists()]
     if thieu:
         raise SystemExit(f"Thieu {len(thieu)}/{len(ids)} anh PNG trong {z.png}")
+    duoi = "" if z.mang == "densenet121" else f"_{z.mang}"
     out = HERE / "ket_qua"
     out.mkdir(exist_ok=True)
     fold = np.random.default_rng(0).permutation(len(ids)) % 5
@@ -198,7 +204,7 @@ def main():
             P["nen"][te, h] = soft[np.concatenate([tr, va])].mean(0)
             for ten, T in (("mem", soft), ("gop", (soft == 1).astype(np.float32))):
                 print(f"fold {f} giau {R[h]} kieu {ten}", flush=True)
-                luu = out / "cache" / f"f{f}_{R[h]}_{ten}_s{z.size}_e{z.epochs}_b{z.batch}{'_gia' if z.gia else ''}.npz"
+                luu = out / "cache" / f"f{f}_{R[h]}_{ten}_s{z.size}_e{z.epochs}_b{z.batch}{duoi}{'_gia' if z.gia else ''}.npz"
                 if luu.exists():
                     zv, zt = (np.load(luu)[k] for k in ("zv", "zt"))
                 else:
@@ -210,8 +216,8 @@ def main():
                     tam.replace(luu)
                     ck.unlink(missing_ok=True)
                 P[ten][te, h] = dung(zt, can_chinh(zv, soft[va]))
-            np.savez(out / "du_doan.npz", **P, ids=np.array(ids), Y=Y)
-    bao_cao(P, Y).to_csv(out / "giau_bac_si.csv", index=False)
+            np.savez(out / f"du_doan{duoi}.npz", **P, ids=np.array(ids), Y=Y)
+    bao_cao(P, Y).to_csv(out / f"giau_bac_si{duoi}.csv", index=False)
 
 
 def bao_cao(P, Y):
