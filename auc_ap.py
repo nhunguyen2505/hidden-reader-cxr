@@ -16,7 +16,8 @@ NB = 1000
 VIEC = [("trio", "du_doan.npz", ["gop", "mem"]),
         ("tat_ca_15000", "tat_ca_15000/du_doan.npz", ["gop", "mem"]),
         ("ba_bac_si", "du_doan_rieng.npz", ["gop3", "rieng", "mem3"]),
-        ("trio_resnet50", "du_doan_resnet50.npz", ["gop", "mem"])]
+        ("trio_resnet50", "du_doan_resnet50.npz", ["gop", "mem"]),
+        ("trio_hop", "du_doan_hop.npz", ["gop", "mem", "hop"])]
 
 
 def diem(p, y, W):
@@ -72,6 +73,9 @@ if __name__ == "__main__":
             for h in range(3):
                 d = (A[h, 1, :, m] - A[h, 0, :, m]).mean(0)
                 dong.append((ten, t, f"{k[1]} - {k[0]} | giau {h}", d[0], *np.percentile(d[1:], [2.5, 97.5])))
+                if "hop" in k:
+                    d = (A[h, 1, :, m] - A[h, 2, :, m]).mean(0)
+                    dong.append((ten, t, f"mem - hop | giau {h}", d[0], *np.percentile(d[1:], [2.5, 97.5])))
             if len(k) == 2 and ten != "tat_ca_15000":
                 for c in range(14):
                     e = A[:, :, c, m].mean(0)

@@ -182,6 +182,7 @@ def main():
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--mang", choices=["densenet121", "resnet50"], default="densenet121")
+    p.add_argument("--hop", action="store_true", help="them nhan hop: duong neu it nhat mot trong hai bac si danh dau")
     p.add_argument("--nhanh", action="store_true")
     p.add_argument("--gia", action="store_true", help="khong tai trong so ImageNet, chi de thu ma")
     z = p.parse_args()
@@ -190,11 +191,12 @@ def main():
     if thieu:
         raise SystemExit(f"Thieu {len(thieu)}/{len(ids)} anh PNG trong {z.png}")
     duoi = "" if z.mang == "densenet121" else f"_{z.mang}"
+    ra = duoi + ("_hop" if z.hop else "")
     out = HERE / "ket_qua"
     out.mkdir(exist_ok=True)
     fold = np.random.default_rng(0).permutation(len(ids)) % 5
 
-    P = {k: np.full((len(ids), 3, 14), np.nan) for k in ("nen", "mem", "gop")}
+    P = {k: np.full((len(ids), 3, 14), np.nan) for k in ("nen", "mem", "gop") + (("hop",) if z.hop else ())}
     for f in range(1 if z.nhanh else 5):
         te, va = np.where(fold == f)[0], np.where(fold == (f + 1) % 5)[0]
         tr = np.where((fold != f) & (fold != (f + 1) % 5))[0]
@@ -202,7 +204,10 @@ def main():
             kia = [r for r in range(3) if r != h]
             soft = Y[:, kia].mean(1)
             P["nen"][te, h] = soft[np.concatenate([tr, va])].mean(0)
-            for ten, T in (("mem", soft), ("gop", (soft == 1).astype(np.float32))):
+            kieu = [("mem", soft), ("gop", (soft == 1).astype(np.float32))]
+            if z.hop:
+                kieu.append(("hop", (soft > 0).astype(np.float32)))
+            for ten, T in kieu:
                 print(f"fold {f} giau {R[h]} kieu {ten}", flush=True)
                 luu = out / "cache" / f"f{f}_{R[h]}_{ten}_s{z.size}_e{z.epochs}_b{z.batch}{duoi}{'_gia' if z.gia else ''}.npz"
                 if luu.exists():
@@ -216,8 +221,8 @@ def main():
                     tam.replace(luu)
                     ck.unlink(missing_ok=True)
                 P[ten][te, h] = dung(zt, can_chinh(zv, soft[va]))
-            np.savez(out / f"du_doan{duoi}.npz", **P, ids=np.array(ids), Y=Y)
-    bao_cao(P, Y).to_csv(out / f"giau_bac_si{duoi}.csv", index=False)
+            np.savez(out / f"du_doan{ra}.npz", **P, ids=np.array(ids), Y=Y)
+    bao_cao(P, Y).to_csv(out / f"giau_bac_si{ra}.csv", index=False)
 
 
 def bao_cao(P, Y):
@@ -234,7 +239,9 @@ def bao_cao(P, Y):
                 e = np.where(m, L(P[k][co], y), np.nan)
                 du = m.any((1, 2))
                 E[k] = np.nanmean(e[du], (1, 2))
-            for a, b in (("mem", "nen"), ("gop", "nen"), ("mem", "gop")):
+            for a, b in (("mem", "nen"), ("gop", "nen"), ("mem", "gop"), ("hop", "nen"), ("mem", "hop"), ("hop", "gop")):
+                if a not in P or b not in P:
+                    continue
                 d, lo, hi = boot(E[a] - E[b])
                 rows.append((tap, ten, f"{a} - {b}", E[a].mean(), E[b].mean(), d, lo, hi))
     t = pd.DataFrame(rows, columns="tap diem so_sanh a b hieu lo95 hi95".split())
